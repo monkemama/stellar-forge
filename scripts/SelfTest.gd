@@ -127,25 +127,37 @@ func _init() -> void:
 	check(g.crystals == crys_before + 3, "grant_crystals adds crystals")
 	g.reincarnations = 1
 
-	# Save / load round trip
+	# Save / load round trip (slot 2, to avoid clobbering real saves)
+	g.current_slot = 2
+	g.delete_slot(2)
+	g.current_slot = 2
 	g.star_shards = 5
 	g.ore = 12345.0
 	g.generators[1].count = 3
 	g.crystals = 7
 	g.skills["master_miner"] = 4
 	g.save_game()
+	check(g.has_slot(2), "slot 2 file created on save")
 	var g2 = load("res://scripts/Game.gd").new()
 	get_root().add_child(g2)
 	g2.set_process(false)
 	g2._init_generators()
 	g2._init_upgrades()
 	g2._init_skills()
+	g2.current_slot = 2
 	g2.load_game()
 	check(g2.star_shards == 5, "loaded shards")
 	check(g2.generators[1].count == 3, "loaded generator counts")
 	check(g2.crystals == 7, "loaded crystals")
 	check(g2.skill_level("master_miner") == 4, "loaded skill levels")
 	check(g2.reincarnations == 1, "loaded reincarnation count")
+
+	# Slot summary + delete
+	var summ = g2.slot_summary(2)
+	check(summ.exists and summ.star_shards == 5, "slot summary reports shards")
+	check(g2.slot_summary(3).exists == false, "empty slot summary reports absent")
+	g2.delete_slot(2)
+	check(not g2.has_slot(2), "delete_slot removes the file")
 
 	if failures == 0:
 		print("ALL TESTS PASSED")

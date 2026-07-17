@@ -9,7 +9,9 @@ var hub_radius: float = 30.0
 var t: float = 0.0
 
 func _process(delta: float) -> void:
-	t += delta
+	# On Low graphics the core stops animating (static redraw only).
+	if Settings.effects_enabled():
+		t += delta
 	queue_redraw()
 
 func _draw() -> void:

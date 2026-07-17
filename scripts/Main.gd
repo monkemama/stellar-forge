@@ -209,7 +209,17 @@ func _build_left_panel() -> Control:
 	save_row.add_child(wipe_btn)
 	box.add_child(save_row)
 
+	var menu_btn := Button.new()
+	menu_btn.text = "≡  Save & Main Menu"
+	menu_btn.pressed.connect(_return_to_menu)
+	box.add_child(menu_btn)
+
 	return panel
+
+func _return_to_menu() -> void:
+	Game.save_game()
+	Game.current_slot = 0
+	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
 # --- Tabbed right side -------------------------------------------------------
 func _build_tabs() -> Control:
@@ -232,6 +242,10 @@ func _build_tabs() -> Control:
 	var arc: Control = load("res://scripts/Arcade.gd").new()
 	arc.name = "Arcade"
 	tabs.add_child(arc)
+
+	var settings: Control = load("res://scripts/SettingsPanel.gd").new()
+	settings.name = "Settings"
+	tabs.add_child(settings)
 	return tabs
 
 func _scroll_list(parent: Control) -> VBoxContainer:

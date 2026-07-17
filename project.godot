@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Stellar Forge"
 config/description="A space mining-colony incremental game."
-run/main_scene="res://scenes/Main.tscn"
+run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
 boot_splash/show_image=false
@@ -20,6 +20,7 @@ boot_splash/show_image=false
 [autoload]
 
 Game="*res://scripts/Game.gd"
+Settings="*res://scripts/Settings.gd"
 
 [display]
 

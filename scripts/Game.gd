@@ -14,8 +14,9 @@ signal prestiged(shards_gained: int)
 signal reincarnated(crystals_gained: int)
 signal skill_bought(id: String)
 
-const SAVE_PATH := "user://savegame.json"
+const LEGACY_SAVE_PATH := "user://savegame.json"
 const SAVE_VERSION := 2
+const SLOT_COUNT := 3
 const COST_GROWTH := 1.15          # cost multiplier per owned generator
 const AUTOSAVE_INTERVAL := 15.0    # seconds
 const MAX_OFFLINE_SECONDS := 60.0 * 60.0 * 8.0   # cap idle earnings at 8h
@@ -28,6 +29,9 @@ var manual_clicks: int = 0
 var star_shards: int = 0               # layer-1 prestige currency (this reincarnation)
 var play_time: float = 0.0
 var last_saved_unix: int = 0
+
+# Which save slot (1..SLOT_COUNT) is currently loaded. 0 = none (main menu).
+var current_slot: int = 0
 
 # Reincarnation (layer-2 prestige).
 var crystals: int = 0                  # spendable skill-tree currency
@@ -136,7 +140,7 @@ func _ready() -> void:
 	_init_generators()
 	_init_upgrades()
 	_init_skills()
-	load_game()
+	# The main menu decides which slot to load; don't auto-load here.
 	set_process(true)
 
 func _init_generators() -> void:
@@ -157,6 +161,8 @@ func _init_skills() -> void:
 
 # --- Main loop ---------------------------------------------------------------
 func _process(delta: float) -> void:
+	if current_slot == 0:
+		return  # sitting in the main menu; no simulation.
 	play_time += delta
 	var gained := ore_per_second() * delta
 	if gained > 0.0:
@@ -452,9 +458,75 @@ func to_dict() -> Dictionary:
 		"saved_at": Time.get_unix_time_from_system(),
 	}
 
+# --- Slot management ---------------------------------------------------------
+func save_path(slot: int) -> String:
+	return "user://save_slot_%d.json" % slot
+
+func reset_state() -> void:
+	## Reset all runtime state to a brand-new colony (does not touch files).
+	ore = 0.0
+	total_ore_earned = 0.0
+	ore_this_prestige = 0.0
+	manual_clicks = 0
+	star_shards = 0
+	play_time = 0.0
+	crystals = 0
+	total_crystals_earned = 0
+	shards_this_reincarnation = 0
+	reincarnations = 0
+	skills.clear()
+	last_offline_earned = 0.0
+	last_offline_seconds = 0.0
+	_autosave_timer = 0.0
+	_init_generators()
+	_init_upgrades()
+	_init_skills()
+
+func start_slot(slot: int) -> void:
+	## Load `slot` (creating a fresh colony if the file is empty) and begin play.
+	current_slot = slot
+	reset_state()
+	# One-time migration: fold an old single-file save into slot 1.
+	if slot == 1 and not FileAccess.file_exists(save_path(1)) and FileAccess.file_exists(LEGACY_SAVE_PATH):
+		DirAccess.rename_absolute(LEGACY_SAVE_PATH, save_path(1))
+	load_game()
+	state_changed.emit()
+
+func has_slot(slot: int) -> bool:
+	return FileAccess.file_exists(save_path(slot))
+
+func slot_summary(slot: int) -> Dictionary:
+	## Read a slot's headline stats without disturbing current state.
+	if not has_slot(slot):
+		return {"exists": false}
+	var f := FileAccess.open(save_path(slot), FileAccess.READ)
+	if f == null:
+		return {"exists": false}
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return {"exists": false}
+	return {
+		"exists": true,
+		"ore": float(data.get("ore", 0.0)),
+		"total_ore_earned": float(data.get("total_ore_earned", 0.0)),
+		"star_shards": int(data.get("star_shards", 0)),
+		"reincarnations": int(data.get("reincarnations", 0)),
+		"play_time": float(data.get("play_time", 0.0)),
+		"saved_at": int(data.get("saved_at", 0)),
+	}
+
+func delete_slot(slot: int) -> void:
+	if FileAccess.file_exists(save_path(slot)):
+		DirAccess.remove_absolute(save_path(slot))
+	if slot == current_slot:
+		current_slot = 0
+
 func save_game() -> void:
+	if current_slot == 0:
+		return
 	last_saved_unix = int(Time.get_unix_time_from_system())
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path(current_slot), FileAccess.WRITE)
 	if f == null:
 		push_error("Stellar Forge: could not open save file for writing.")
 		return
@@ -462,9 +534,9 @@ func save_game() -> void:
 	f.close()
 
 func load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if current_slot == 0 or not FileAccess.file_exists(save_path(current_slot)):
 		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f := FileAccess.open(save_path(current_slot), FileAccess.READ)
 	if f == null:
 		return
 	var text := f.get_as_text()
@@ -512,22 +584,11 @@ var last_offline_earned: float = 0.0
 var last_offline_seconds: float = 0.0
 
 func wipe_save() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(SAVE_PATH)
-	ore = 0.0
-	total_ore_earned = 0.0
-	ore_this_prestige = 0.0
-	manual_clicks = 0
-	star_shards = 0
-	play_time = 0.0
-	crystals = 0
-	total_crystals_earned = 0
-	shards_this_reincarnation = 0
-	reincarnations = 0
-	skills.clear()
-	_init_generators()
-	_init_upgrades()
-	_init_skills()
+	## Reset the CURRENT slot to a fresh colony (keeps the slot occupied).
+	if current_slot != 0 and FileAccess.file_exists(save_path(current_slot)):
+		DirAccess.remove_absolute(save_path(current_slot))
+	reset_state()
+	save_game()
 	state_changed.emit()
 
 # --- Formatting --------------------------------------------------------------
