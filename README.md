@@ -9,22 +9,47 @@ bonuses. Progress auto-saves and continues offline.
 
 ## Features
 
-- **Manual mining** — click the big MINE button; power scales with upgrades and prestige.
+- **Main menu & 3 save slots** — pick one of three independent colonies (New / Continue / Delete, each with a live summary) before you play; a "Save & Main Menu" button returns you at any time.
+- **Settings** — reachable from the menu and as an in-game tab: window mode (Windowed / Borderless / Fullscreen) + resolution, Master / SFX / Music volume, mouse sensitivity, graphics quality, and a toggleable custom space cursor. Persisted to `user://settings.json`.
+- **Manual mining** — click the big MINE button; power scales with upgrades, prestige and skills.
 - **10 generators** — from Mining Drones to Antimatter Rigs, each with rising costs (x1.15 per unit) and rising output.
 - **9 upgrades** — click multipliers, per-generator multipliers, and global "all generators" boosts that appear as you unlock them.
-- **Prestige** — "Relocate Colony" resets your run for **Star Shards**, each granting +5% permanent production.
-- **Idle / offline income** — earn Ore while the game is closed (capped at 8 hours).
-- **Auto-save** every 15s and on quit, to `user://savegame.json` (JSON, human-readable).
+- **Two prestige layers:**
+  - **Relocate Colony** — resets your run for **Star Shards**, each +5% permanent production.
+  - **Reincarnate** — a deep reset (Ore, generators, upgrades **and** Star Shards) that grants **Crystals**.
+- **Radial Crystal Skill Tree** — a space-themed "talent web": 24 level-based nodes on 6 spokes (Extraction, Kinetics, Stellar, Logistics, Temporal, Void) around a glowing reincarnation core, wired by prerequisite edges. Bought with Crystals; skills persist through every reset. A live stats readout on the side reflects the game's real numbers (production, click power, per-shard bonus, skill bonuses, prestige & mastery totals).
+- **Colony Arcade** — 6 real-time arcade minigames, each a space-themed take on a classic: **Nebula Flyer** (Flappy Bird), **Astro Crossing** (Crossy Road), **Cosmic Serpent** (Snake), **Meteor Breaker** (Breakout, mouse-controlled), **Asteroid Blaster** (Space Invaders) and **Comet Runner** (endless runner). Play as often as you like; the further you get, the bigger the chest of Ore/Crystals — and rewards also scale with your overall progress. Unlocked after your first Reincarnation.
+- **Idle / offline income** — earn Ore while the game is closed (capped at 8 hours; boosted by the Idle Mastery skill).
+- **Advanced HUD** — top resource bar (Ore, Ore/sec, Star Shards, Crystals, Reincarnations), tabbed panels (Generators / Upgrades / Skill Tree / Arcade), progress bar to the next Star Shard, and floating click feedback.
+- **Auto-save** every 15s and on quit, to `user://save_slot_<n>.json` (JSON, human-readable), per slot.
 - **Big-number formatting** (K, M, B, T, Qa, …).
+
+### Progression loop
+
+```
+Mine Ore ─▶ buy Generators/Upgrades ─▶ Relocate Colony (Star Shards, +production)
+   ▲                                          │
+   └──────────── Reincarnate ◀────────────────┘
+        (Star Shards → Crystals → Skill Tree → permanent power)
+```
 
 ## Project layout
 
 ```
-project.godot          # Godot project config; autoloads Game.gd, main scene Main.tscn
+project.godot          # Godot project config; autoloads Game.gd + Settings.gd, main scene MainMenu.tscn
 icon.svg               # App icon
-scenes/Main.tscn       # Root scene (Control) -> Main.gd
-scripts/Game.gd        # Autoload singleton: all game state, economy math, save/load
-scripts/Main.gd        # Builds the entire UI in code and refreshes it each frame
+scenes/MainMenu.tscn   # Main menu / save-slot picker (-> MainMenu.gd)
+scenes/Main.tscn       # In-game root scene (Control) -> Main.gd
+scripts/Game.gd        # Autoload singleton: all game state, economy math, per-slot save/load
+scripts/Settings.gd    # Autoload: display/audio/graphics/cursor/mouse settings + persistence
+scripts/MainMenu.gd    # Main menu: title, 3 slot cards, settings, quit
+scripts/SettingsPanel.gd    # Reusable settings UI (menu overlay + in-game tab)
+scripts/Main.gd        # Builds the HUD in code and refreshes it each frame
+scripts/SkillTree.gd   # Radial talent-tree view + live stats readout
+scripts/SkillTreeCanvas.gd  # Draws the skill-tree edges and central hub
+scripts/Arcade.gd      # Colony Arcade: game grid, lock, launching + chest rewards
+scripts/ArcadeGame.gd  # Base class for the real-time minigames (field, HUD, lifecycle)
+scripts/games/*.gd     # The 6 arcade games (NebulaFlyer, AstroCrossing, CosmicSerpent, …)
 scripts/SelfTest.gd    # Headless test harness (see below)
 export_presets.cfg     # Windows Desktop export preset (for Steam)
 ```
@@ -93,10 +118,15 @@ Full Steam docs: https://partner.steamgames.com/doc/sdk/uploading
 
 ## Controls
 
+- **Main menu** — choose a save slot (New / Continue / Delete) or open Settings / Quit.
 - **Click MINE ORE** — mine manually.
-- **Buy** buttons — purchase generators / upgrades when affordable (disabled otherwise).
-- **Relocate for Star Shards** — prestige (enabled once you've earned enough Ore this run).
-- **Save / Reset Save** — manual save; reset wipes everything (with confirmation).
+- **Buy** buttons — purchase generators / upgrades / skills when affordable (disabled otherwise).
+- **Relocate for Star Shards** — layer-1 prestige (enabled once you've earned enough Ore this run).
+- **Reincarnate for Crystals** — layer-2 prestige; deep reset for Crystals (needs Star Shards; confirmation prompt).
+- **Skill Tree tab** — click a node in the radial web to select it, then Learn to spend Crystals; hover shows its effect and cost.
+- **Arcade tab** — play the 6 real-time minigames for chests of Ore/Crystals; the further you get the bigger the chest (unlocked after your first Reincarnate).
+- **Settings tab** — display size, audio, mouse sensitivity, graphics and custom cursor.
+- **Save / Reset Save / Save & Main Menu** — manual save; reset wipes the current slot (with confirmation); return to the menu.
 
 ## License
 
