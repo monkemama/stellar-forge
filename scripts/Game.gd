@@ -3,16 +3,19 @@ extends Node
 ##
 ## A space mining-colony incremental game. The player mines Ore by clicking,
 ## buys automated Generators that mine Ore per second, purchases one-time
-## Upgrades that multiply output, and prestiges ("Relocate Colony") to earn
-## permanent Star Shard bonuses.
+## Upgrades that multiply output, and prestiges across two layers:
+##   1. "Relocate Colony"  -> Star Shards (permanent +production).
+##   2. "Reincarnate"      -> Crystals, spent in a permanent Skill Tree.
 
 signal state_changed
 signal generator_bought(index: int)
 signal upgrade_bought(id: String)
 signal prestiged(shards_gained: int)
+signal reincarnated(crystals_gained: int)
+signal skill_bought(id: String)
 
 const SAVE_PATH := "user://savegame.json"
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const COST_GROWTH := 1.15          # cost multiplier per owned generator
 const AUTOSAVE_INTERVAL := 15.0    # seconds
 const MAX_OFFLINE_SECONDS := 60.0 * 60.0 * 8.0   # cap idle earnings at 8h
@@ -22,12 +25,19 @@ var ore: float = 0.0
 var total_ore_earned: float = 0.0      # lifetime, used for prestige math
 var ore_this_prestige: float = 0.0     # reset each prestige, used for shard calc
 var manual_clicks: int = 0
-var star_shards: int = 0               # prestige currency (permanent)
+var star_shards: int = 0               # layer-1 prestige currency (this reincarnation)
 var play_time: float = 0.0
 var last_saved_unix: int = 0
 
+# Reincarnation (layer-2 prestige).
+var crystals: int = 0                  # spendable skill-tree currency
+var total_crystals_earned: int = 0     # lifetime, informational
+var shards_this_reincarnation: int = 0 # star shards earned since last reincarnation
+var reincarnations: int = 0            # times reincarnated
+
 var generators: Array[Dictionary] = []
 var upgrades: Array[Dictionary] = []
+var skills: Dictionary = {}            # skill id -> current level
 
 var _autosave_timer: float = 0.0
 
@@ -68,10 +78,39 @@ const SHARD_BONUS := 0.05
 # Ore-per-prestige needed to earn the first shard (quadratic scaling).
 const PRESTIGE_BASE := 1.0e9
 
+# --- Reincarnation (layer 2) -------------------------------------------------
+# Star Shards (this reincarnation) needed to earn the first Crystal.
+const REINCARNATE_BASE := 5
+# Minimum shards required before you can reincarnate at all.
+const REINCARNATE_MIN_SHARDS := 5
+
+# Skill tree. Each node has levels; buying level n costs base_cost*(current+1)
+# Crystals. "effect"/"per_level" describe the bonus. "req" gates unlocking:
+#   {skill_id: level} means that skill must be at >= level.
+# effect kinds:
+#   prod_mult   -> +per_level fraction to ALL production, per level
+#   click_mult  -> +per_level fraction to click power, per level
+#   shard_mult  -> +per_level fraction to Star Shard gains, per level
+#   cost_down   -> generators cheaper by per_level fraction, per level (capped)
+#   shard_bonus -> +per_level added to each shard's production bonus, per level
+#   offline     -> +per_level fraction to offline earnings, per level
+#   crystal_mult-> +per_level fraction to Crystal gains, per level
+const SKILL_DEFS := [
+	{"id": "ore_affinity",  "name": "Ore Affinity",     "desc": "+10% all production.",         "effect": "prod_mult",   "per_level": 0.10, "max": 10, "base_cost": 1, "req": {}},
+	{"id": "master_miner",  "name": "Master Miner",     "desc": "+25% manual click power.",     "effect": "click_mult",  "per_level": 0.25, "max": 10, "base_cost": 1, "req": {}},
+	{"id": "shard_attune",  "name": "Shard Attunement", "desc": "+5% Star Shards on Relocate.", "effect": "shard_mult",  "per_level": 0.05, "max": 10, "base_cost": 2, "req": {"ore_affinity": 3}},
+	{"id": "bulk_discount", "name": "Bulk Logistics",   "desc": "Generators 3% cheaper.",       "effect": "cost_down",   "per_level": 0.03, "max": 10, "base_cost": 2, "req": {"master_miner": 3}},
+	{"id": "idle_mastery",  "name": "Idle Mastery",     "desc": "+25% offline earnings.",       "effect": "offline",     "per_level": 0.25, "max": 5,  "base_cost": 3, "req": {"shard_attune": 2}},
+	{"id": "starforged",    "name": "Starforged",       "desc": "+1% per-shard production.",     "effect": "shard_bonus", "per_level": 0.01, "max": 5,  "base_cost": 3, "req": {"bulk_discount": 2}},
+	{"id": "crystal_res",   "name": "Crystal Resonance","desc": "+10% Crystals on Reincarnate.","effect": "crystal_mult","per_level": 0.10, "max": 5,  "base_cost": 5, "req": {"idle_mastery": 1, "starforged": 1}},
+	{"id": "ascendant",     "name": "Ascendant Core",   "desc": "+50% all production.",          "effect": "prod_mult",   "per_level": 0.50, "max": 5,  "base_cost": 8, "req": {"crystal_res": 1}},
+]
+
 # -----------------------------------------------------------------------------
 func _ready() -> void:
 	_init_generators()
 	_init_upgrades()
+	_init_skills()
 	load_game()
 	set_process(true)
 
@@ -84,6 +123,12 @@ func _init_upgrades() -> void:
 	upgrades.clear()
 	for def in UPGRADE_DEFS:
 		upgrades.append({"id": def.id, "bought": false})
+
+func _init_skills() -> void:
+	## Skills persist through reincarnation, so only create missing entries.
+	for def in SKILL_DEFS:
+		if not skills.has(def.id):
+			skills[def.id] = 0
 
 # --- Main loop ---------------------------------------------------------------
 func _process(delta: float) -> void:
@@ -106,8 +151,14 @@ func _add_ore(amount: float) -> void:
 	total_ore_earned += amount
 	ore_this_prestige += amount
 
+func shard_bonus_each() -> float:
+	## Production bonus contributed by each Star Shard (boosted by Starforged).
+	return SHARD_BONUS + skill_effect("shard_bonus")
+
 func global_multiplier() -> float:
-	return 1.0 + float(star_shards) * SHARD_BONUS
+	var shard_bonus := 1.0 + float(star_shards) * shard_bonus_each()
+	var skill_bonus := 1.0 + skill_effect("prod_mult")
+	return shard_bonus * skill_bonus
 
 func all_gen_multiplier() -> float:
 	var m := 1.0
@@ -132,12 +183,48 @@ func _target_for(upgrade_id: String) -> String:
 		"auto_barge": return "barge"
 		_: return ""
 
+# --- Skill tree helpers ------------------------------------------------------
+func skill_level(skill_id: String) -> int:
+	return int(skills.get(skill_id, 0))
+
+func _skill_def(skill_id: String) -> Dictionary:
+	for def in SKILL_DEFS:
+		if def.id == skill_id:
+			return def
+	return {}
+
+func skill_def_index(index: int) -> Dictionary:
+	return SKILL_DEFS[index]
+
+## Summed effect fraction across every skill of a given effect kind.
+func skill_effect(effect: String) -> float:
+	var total := 0.0
+	for def in SKILL_DEFS:
+		if def.effect == effect:
+			total += float(def.per_level) * float(skill_level(def.id))
+	return total
+
+func skill_at_max(skill_id: String) -> bool:
+	return skill_level(skill_id) >= int(_skill_def(skill_id).max)
+
+func skill_cost(skill_id: String) -> int:
+	## Cost in Crystals to buy the NEXT level.
+	var def := _skill_def(skill_id)
+	return int(def.base_cost) * (skill_level(skill_id) + 1)
+
+func skill_unlocked(skill_id: String) -> bool:
+	var req = _skill_def(skill_id).req
+	for req_id in req.keys():
+		if skill_level(req_id) < int(req[req_id]):
+			return false
+	return true
+
 func click_multiplier() -> float:
 	var m := 1.0
 	for i in range(UPGRADE_DEFS.size()):
 		if UPGRADE_DEFS[i].kind == "click_mult" and upgrades[i].bought:
 			m *= float(UPGRADE_DEFS[i].value)
-	return m
+	return m * (1.0 + skill_effect("click_mult"))
 
 func click_power() -> float:
 	return 1.0 * click_multiplier() * global_multiplier()
@@ -157,9 +244,14 @@ func ore_per_second() -> float:
 		total += generator_output(i)
 	return total
 
+func cost_discount() -> float:
+	## Fraction off generator costs from the Bulk Logistics skill (capped 90%).
+	return clamp(skill_effect("cost_down"), 0.0, 0.9)
+
 func generator_cost(index: int) -> float:
 	var def = GENERATOR_DEFS[index]
-	return float(def.base_cost) * pow(COST_GROWTH, generators[index].count)
+	var base := float(def.base_cost) * pow(COST_GROWTH, generators[index].count)
+	return base * (1.0 - cost_discount())
 
 func upgrade_unlocked(index: int) -> bool:
 	if upgrades[index].bought:
@@ -206,10 +298,11 @@ func buy_upgrade(index: int) -> bool:
 	return true
 
 func pending_shards() -> int:
-	## Star Shards you'd earn by prestiging right now.
+	## Star Shards you'd earn by prestiging right now (boosted by Shard Attunement).
 	if ore_this_prestige < PRESTIGE_BASE:
 		return 0
-	return int(floor(sqrt(ore_this_prestige / PRESTIGE_BASE)))
+	var base := sqrt(ore_this_prestige / PRESTIGE_BASE)
+	return int(floor(base * (1.0 + skill_effect("shard_mult"))))
 
 func can_prestige() -> bool:
 	return pending_shards() > 0
@@ -219,6 +312,7 @@ func prestige() -> int:
 	if gained <= 0:
 		return 0
 	star_shards += gained
+	shards_this_reincarnation += gained
 	# Reset run progress but keep shards and lifetime totals.
 	ore = 0.0
 	ore_this_prestige = 0.0
@@ -228,6 +322,50 @@ func prestige() -> int:
 	state_changed.emit()
 	save_game()
 	return gained
+
+# --- Reincarnation (layer 2) -------------------------------------------------
+func pending_crystals() -> int:
+	## Crystals you'd earn by reincarnating right now (boosted by Crystal Resonance).
+	if shards_this_reincarnation < REINCARNATE_MIN_SHARDS:
+		return 0
+	var base := sqrt(float(shards_this_reincarnation) / float(REINCARNATE_BASE))
+	return int(floor(base * (1.0 + skill_effect("crystal_mult"))))
+
+func can_reincarnate() -> bool:
+	return pending_crystals() > 0
+
+func reincarnate() -> int:
+	var gained := pending_crystals()
+	if gained <= 0:
+		return 0
+	crystals += gained
+	total_crystals_earned += gained
+	reincarnations += 1
+	# Deep reset: wipe ore, generators, upgrades AND star shards.
+	# Skills (bought with crystals) are kept.
+	ore = 0.0
+	ore_this_prestige = 0.0
+	star_shards = 0
+	shards_this_reincarnation = 0
+	_init_generators()
+	_init_upgrades()
+	reincarnated.emit(gained)
+	state_changed.emit()
+	save_game()
+	return gained
+
+func buy_skill(skill_id: String) -> bool:
+	if not skill_unlocked(skill_id) or skill_at_max(skill_id):
+		return false
+	var cost := skill_cost(skill_id)
+	if crystals < cost:
+		return false
+	crystals -= cost
+	skills[skill_id] = skill_level(skill_id) + 1
+	skill_bought.emit(skill_id)
+	state_changed.emit()
+	save_game()
+	return true
 
 # --- Save / Load -------------------------------------------------------------
 func to_dict() -> Dictionary:
@@ -247,6 +385,11 @@ func to_dict() -> Dictionary:
 		"play_time": play_time,
 		"generators": gen_counts,
 		"upgrades": up_bought,
+		"crystals": crystals,
+		"total_crystals_earned": total_crystals_earned,
+		"shards_this_reincarnation": shards_this_reincarnation,
+		"reincarnations": reincarnations,
+		"skills": skills.duplicate(),
 		"saved_at": Time.get_unix_time_from_system(),
 	}
 
@@ -284,6 +427,13 @@ func load_game() -> void:
 	for i in range(upgrades.size()):
 		var id: String = upgrades[i].id
 		upgrades[i].bought = bool(up_bought.get(id, false))
+	crystals = int(data.get("crystals", 0))
+	total_crystals_earned = int(data.get("total_crystals_earned", 0))
+	shards_this_reincarnation = int(data.get("shards_this_reincarnation", 0))
+	reincarnations = int(data.get("reincarnations", 0))
+	var saved_skills = data.get("skills", {})
+	for def in SKILL_DEFS:
+		skills[def.id] = int(saved_skills.get(def.id, 0))
 	_apply_offline_progress(int(data.get("saved_at", 0)))
 
 func _apply_offline_progress(saved_at: int) -> void:
@@ -293,7 +443,7 @@ func _apply_offline_progress(saved_at: int) -> void:
 	var elapsed: float = clamp(float(now - saved_at), 0.0, MAX_OFFLINE_SECONDS)
 	if elapsed <= 0.0:
 		return
-	var earned := ore_per_second() * elapsed
+	var earned := ore_per_second() * elapsed * (1.0 + skill_effect("offline"))
 	if earned > 0.0:
 		_add_ore(earned)
 		last_offline_earned = earned
@@ -311,8 +461,14 @@ func wipe_save() -> void:
 	manual_clicks = 0
 	star_shards = 0
 	play_time = 0.0
+	crystals = 0
+	total_crystals_earned = 0
+	shards_this_reincarnation = 0
+	reincarnations = 0
+	skills.clear()
 	_init_generators()
 	_init_upgrades()
+	_init_skills()
 	state_changed.emit()
 
 # --- Formatting --------------------------------------------------------------

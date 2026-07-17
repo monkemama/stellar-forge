@@ -9,13 +9,26 @@ bonuses. Progress auto-saves and continues offline.
 
 ## Features
 
-- **Manual mining** — click the big MINE button; power scales with upgrades and prestige.
+- **Manual mining** — click the big MINE button; power scales with upgrades, prestige and skills.
 - **10 generators** — from Mining Drones to Antimatter Rigs, each with rising costs (x1.15 per unit) and rising output.
 - **9 upgrades** — click multipliers, per-generator multipliers, and global "all generators" boosts that appear as you unlock them.
-- **Prestige** — "Relocate Colony" resets your run for **Star Shards**, each granting +5% permanent production.
-- **Idle / offline income** — earn Ore while the game is closed (capped at 8 hours).
+- **Two prestige layers:**
+  - **Relocate Colony** — resets your run for **Star Shards**, each +5% permanent production.
+  - **Reincarnate** — a deep reset (Ore, generators, upgrades **and** Star Shards) that grants **Crystals**.
+- **Crystal Skill Tree** — 8 branching, level-based skills bought with Crystals (production, click power, shard/crystal gain, cheaper generators, offline boost, …). Skills persist through every reset.
+- **Idle / offline income** — earn Ore while the game is closed (capped at 8 hours; boosted by the Idle Mastery skill).
+- **Advanced HUD** — top resource bar (Ore, Ore/sec, Star Shards, Crystals, Reincarnations), tabbed panels (Generators / Upgrades / Skill Tree), progress bar to the next Star Shard, and floating click feedback.
 - **Auto-save** every 15s and on quit, to `user://savegame.json` (JSON, human-readable).
 - **Big-number formatting** (K, M, B, T, Qa, …).
+
+### Progression loop
+
+```
+Mine Ore ─▶ buy Generators/Upgrades ─▶ Relocate Colony (Star Shards, +production)
+   ▲                                          │
+   └──────────── Reincarnate ◀────────────────┘
+        (Star Shards → Crystals → Skill Tree → permanent power)
+```
 
 ## Project layout
 
@@ -94,9 +107,11 @@ Full Steam docs: https://partner.steamgames.com/doc/sdk/uploading
 ## Controls
 
 - **Click MINE ORE** — mine manually.
-- **Buy** buttons — purchase generators / upgrades when affordable (disabled otherwise).
-- **Relocate for Star Shards** — prestige (enabled once you've earned enough Ore this run).
-- **Save / Reset Save** — manual save; reset wipes everything (with confirmation).
+- **Buy** buttons — purchase generators / upgrades / skills when affordable (disabled otherwise).
+- **Relocate for Star Shards** — layer-1 prestige (enabled once you've earned enough Ore this run).
+- **Reincarnate for Crystals** — layer-2 prestige; deep reset for Crystals (needs Star Shards; confirmation prompt).
+- **Skill Tree tab** — spend Crystals on permanent, branching skills.
+- **Save / Reset Save** — manual save; reset wipes everything incl. Crystals & skills (with confirmation).
 
 ## License
 

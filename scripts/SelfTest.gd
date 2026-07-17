@@ -19,12 +19,19 @@ func _init() -> void:
 	g.set_process(false)
 	g._init_generators()
 	g._init_upgrades()
+	g._init_skills()
 	# Start from a clean slate independent of any prior save file.
 	g.ore = 0.0
 	g.total_ore_earned = 0.0
 	g.ore_this_prestige = 0.0
 	g.manual_clicks = 0
 	g.star_shards = 0
+	g.crystals = 0
+	g.total_crystals_earned = 0
+	g.shards_this_reincarnation = 0
+	g.reincarnations = 0
+	for def in g.SKILL_DEFS:
+		g.skills[def.id] = 0
 
 	# Formatting
 	check(g.fmt(999.0) == "999", "fmt(999)=999")
@@ -75,19 +82,56 @@ func _init() -> void:
 	check(g.generators[0].count == 0, "generators reset after prestige")
 	check(g.global_multiplier() > 1.0, "global multiplier boosted by shards")
 
+	# Skill tree: unlock gating + effects
+	g.crystals = 100
+	check(g.skill_unlocked("ore_affinity"), "root skill unlocked")
+	check(not g.skill_unlocked("shard_attune"), "shard_attune locked until ore_affinity Lv3")
+	var prod_before = g.global_multiplier()
+	check(g.buy_skill("ore_affinity"), "buy ore_affinity")
+	check(g.skill_level("ore_affinity") == 1, "ore_affinity now level 1")
+	check(g.global_multiplier() > prod_before, "ore_affinity boosts production")
+	g.buy_skill("ore_affinity")
+	g.buy_skill("ore_affinity")
+	check(g.skill_unlocked("shard_attune"), "shard_attune unlocks at ore_affinity Lv3")
+	var cp2 = g.click_power()
+	check(g.buy_skill("master_miner"), "buy master_miner")
+	check(g.click_power() > cp2, "master_miner boosts click power")
+	var cost_full = g.GENERATOR_DEFS[0].base_cost
+	g.skills["bulk_discount"] = 1
+	check(g.generator_cost(0) < cost_full, "bulk discount lowers generator cost")
+
+	# Reincarnation (layer 2)
+	g.skills["bulk_discount"] = 0
+	g.star_shards = 20
+	g.shards_this_reincarnation = 20
+	check(g.pending_crystals() == 2, "pending crystals = floor(sqrt(20/5)) = 2")
+	var lvl_keep = g.skill_level("ore_affinity")
+	var cgained = g.reincarnate()
+	check(cgained == 2, "reincarnate grants 2 crystals")
+	check(g.star_shards == 0, "star shards reset on reincarnate")
+	check(g.shards_this_reincarnation == 0, "shard-this-life counter reset")
+	check(g.reincarnations == 1, "reincarnation counted")
+	check(g.skill_level("ore_affinity") == lvl_keep, "skills kept through reincarnation")
+
 	# Save / load round trip
 	g.star_shards = 5
 	g.ore = 12345.0
 	g.generators[1].count = 3
+	g.crystals = 7
+	g.skills["master_miner"] = 4
 	g.save_game()
 	var g2 = load("res://scripts/Game.gd").new()
 	get_root().add_child(g2)
 	g2.set_process(false)
 	g2._init_generators()
 	g2._init_upgrades()
+	g2._init_skills()
 	g2.load_game()
 	check(g2.star_shards == 5, "loaded shards")
 	check(g2.generators[1].count == 3, "loaded generator counts")
+	check(g2.crystals == 7, "loaded crystals")
+	check(g2.skill_level("master_miner") == 4, "loaded skill levels")
+	check(g2.reincarnations == 1, "loaded reincarnation count")
 
 	if failures == 0:
 		print("ALL TESTS PASSED")
