@@ -31,7 +31,6 @@ var _reincarnate_info: Label
 
 var _gen_rows: Array = []       # {count, output, button}
 var _up_rows: Array = []        # {panel, button}
-var _skill_rows: Array = []     # {panel, level, effect, button, id}
 
 var _float_container: Control
 
@@ -226,9 +225,13 @@ func _build_tabs() -> Control:
 	up.name = "Upgrades"
 	tabs.add_child(up)
 
-	var sk := _build_skilltree_panel()
+	var sk: Control = load("res://scripts/SkillTree.gd").new()
 	sk.name = "Skill Tree"
 	tabs.add_child(sk)
+
+	var arc: Control = load("res://scripts/Arcade.gd").new()
+	arc.name = "Arcade"
+	tabs.add_child(arc)
 	return tabs
 
 func _scroll_list(parent: Control) -> VBoxContainer:
@@ -320,45 +323,6 @@ func _build_upgrade_row(index: int) -> Control:
 	_up_rows.append({"panel": p, "button": buy_btn})
 	return p
 
-func _build_skilltree_panel() -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	box.add_child(_label("Spend Crystals (earned by Reincarnating) on permanent skills.", CRYSTAL, 12))
-	box.add_child(_label("Skills persist through Relocate and Reincarnate.", DIM, 11))
-	var list := _scroll_list(box)
-	for i in range(Game.SKILL_DEFS.size()):
-		list.add_child(_build_skill_row(i))
-	return box
-
-func _build_skill_row(index: int) -> Control:
-	var def = Game.SKILL_DEFS[index]
-	var p := _row_panel()
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	p.add_child(hb)
-
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 8)
-	name_row.add_child(_label(def.name, CRYSTAL, 15))
-	var level_l := _label("", GOLD, 14)
-	name_row.add_child(level_l)
-	info.add_child(name_row)
-	info.add_child(_label(def.desc + " per level.", DIM, 12))
-	var effect_l := _label("", OK, 12)
-	effect_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(effect_l)
-	hb.add_child(info)
-
-	var buy_btn := Button.new()
-	buy_btn.custom_minimum_size = Vector2(150, 0)
-	buy_btn.pressed.connect(func(): Game.buy_skill(def.id))
-	hb.add_child(buy_btn)
-
-	_skill_rows.append({"panel": p, "level": level_l, "effect": effect_l, "button": buy_btn, "id": def.id, "index": index})
-	return p
-
 # --- Actions -----------------------------------------------------------------
 func _on_mine_pressed() -> void:
 	var power := Game.click_power()
@@ -420,7 +384,6 @@ func _refresh() -> void:
 	_refresh_reincarnate()
 	_refresh_generators()
 	_refresh_upgrades()
-	_refresh_skills()
 
 func _refresh_progress() -> void:
 	# Progress toward the next Star Shard this run.
@@ -478,43 +441,6 @@ func _refresh_upgrades() -> void:
 			r.button.disabled = Game.ore < cost
 		else:
 			r.panel.visible = false
-
-func _refresh_skills() -> void:
-	for r in _skill_rows:
-		var def = Game.SKILL_DEFS[r.index]
-		var lvl := Game.skill_level(r.id)
-		var maxl := int(def.max)
-		r.level.text = "Lv %d/%d" % [lvl, maxl]
-
-		var per := float(def.per_level) * 100.0
-		var current := per * lvl
-		r.effect.text = "Now: +%s%%   (each level +%s%%)" % [_trim(current), _trim(per)]
-
-		if not Game.skill_unlocked(r.id):
-			r.button.text = "LOCKED"
-			r.button.disabled = true
-			r.effect.text = "Requires: %s" % _req_text(def.req)
-			r.effect.add_theme_color_override("font_color", LOCKED)
-		elif Game.skill_at_max(r.id):
-			r.button.text = "MAXED"
-			r.button.disabled = true
-			r.effect.add_theme_color_override("font_color", OK)
-		else:
-			var cost := Game.skill_cost(r.id)
-			r.button.text = "Buy\n%d Crystal%s" % [cost, "" if cost == 1 else "s"]
-			r.button.disabled = Game.crystals < cost
-			r.effect.add_theme_color_override("font_color", OK)
-
-func _req_text(req: Dictionary) -> String:
-	var parts: Array = []
-	for id in req.keys():
-		parts.append("%s Lv%d" % [Game._skill_def(id).name, int(req[id])])
-	return ", ".join(parts)
-
-func _trim(v: float) -> String:
-	if v == floor(v):
-		return "%d" % int(v)
-	return "%.1f" % v
 
 # --- Floating click feedback -------------------------------------------------
 func _spawn_float_text(text: String, color: Color = GOLD) -> void:

@@ -95,15 +95,40 @@ const REINCARNATE_MIN_SHARDS := 5
 #   shard_bonus -> +per_level added to each shard's production bonus, per level
 #   offline     -> +per_level fraction to offline earnings, per level
 #   crystal_mult-> +per_level fraction to Crystal gains, per level
+# Nodes are laid out radially: "ring" is distance from the central hub (1..4)
+# and "ang" is the angle in degrees. The Skill Tree UI draws edges from each
+# node to the skills listed in its "req". "branch" groups a spoke thematically.
 const SKILL_DEFS := [
-	{"id": "ore_affinity",  "name": "Ore Affinity",     "desc": "+10% all production.",         "effect": "prod_mult",   "per_level": 0.10, "max": 10, "base_cost": 1, "req": {}},
-	{"id": "master_miner",  "name": "Master Miner",     "desc": "+25% manual click power.",     "effect": "click_mult",  "per_level": 0.25, "max": 10, "base_cost": 1, "req": {}},
-	{"id": "shard_attune",  "name": "Shard Attunement", "desc": "+5% Star Shards on Relocate.", "effect": "shard_mult",  "per_level": 0.05, "max": 10, "base_cost": 2, "req": {"ore_affinity": 3}},
-	{"id": "bulk_discount", "name": "Bulk Logistics",   "desc": "Generators 3% cheaper.",       "effect": "cost_down",   "per_level": 0.03, "max": 10, "base_cost": 2, "req": {"master_miner": 3}},
-	{"id": "idle_mastery",  "name": "Idle Mastery",     "desc": "+25% offline earnings.",       "effect": "offline",     "per_level": 0.25, "max": 5,  "base_cost": 3, "req": {"shard_attune": 2}},
-	{"id": "starforged",    "name": "Starforged",       "desc": "+1% per-shard production.",     "effect": "shard_bonus", "per_level": 0.01, "max": 5,  "base_cost": 3, "req": {"bulk_discount": 2}},
-	{"id": "crystal_res",   "name": "Crystal Resonance","desc": "+10% Crystals on Reincarnate.","effect": "crystal_mult","per_level": 0.10, "max": 5,  "base_cost": 5, "req": {"idle_mastery": 1, "starforged": 1}},
-	{"id": "ascendant",     "name": "Ascendant Core",   "desc": "+50% all production.",          "effect": "prod_mult",   "per_level": 0.50, "max": 5,  "base_cost": 8, "req": {"crystal_res": 1}},
+	# --- Extraction spoke (production) ---
+	{"id": "ore_affinity",    "name": "Ore Affinity",      "desc": "+10% all production.",          "effect": "prod_mult",   "per_level": 0.10, "max": 10, "base_cost": 1,  "branch": "Extraction", "ring": 1, "ang": 200, "req": {}},
+	{"id": "deep_core",       "name": "Deep Core Drilling","desc": "+15% all production.",          "effect": "prod_mult",   "per_level": 0.15, "max": 8,  "base_cost": 2,  "branch": "Extraction", "ring": 2, "ang": 210, "req": {"ore_affinity": 3}},
+	{"id": "plasma_cutters",  "name": "Plasma Cutters",    "desc": "+25% all production.",          "effect": "prod_mult",   "per_level": 0.25, "max": 6,  "base_cost": 4,  "branch": "Extraction", "ring": 3, "ang": 202, "req": {"deep_core": 2}},
+	{"id": "ascendant",       "name": "Ascendant Core",    "desc": "+50% all production.",          "effect": "prod_mult",   "per_level": 0.50, "max": 5,  "base_cost": 8,  "branch": "Extraction", "ring": 4, "ang": 210, "req": {"plasma_cutters": 1}},
+	# --- Kinetics spoke (manual click) ---
+	{"id": "master_miner",    "name": "Master Miner",      "desc": "+25% manual click power.",      "effect": "click_mult",  "per_level": 0.25, "max": 10, "base_cost": 1,  "branch": "Kinetics", "ring": 1, "ang": 150, "req": {}},
+	{"id": "kinetic_amp",     "name": "Kinetic Amplifier", "desc": "+50% manual click power.",      "effect": "click_mult",  "per_level": 0.50, "max": 8,  "base_cost": 2,  "branch": "Kinetics", "ring": 2, "ang": 140, "req": {"master_miner": 3}},
+	{"id": "railgun_mastery", "name": "Railgun Mastery",   "desc": "+100% manual click power.",     "effect": "click_mult",  "per_level": 1.00, "max": 6,  "base_cost": 4,  "branch": "Kinetics", "ring": 3, "ang": 148, "req": {"kinetic_amp": 2}},
+	{"id": "graviton_pick",   "name": "Graviton Pick",     "desc": "+200% manual click power.",     "effect": "click_mult",  "per_level": 2.00, "max": 5,  "base_cost": 8,  "branch": "Kinetics", "ring": 4, "ang": 140, "req": {"railgun_mastery": 1}},
+	# --- Stellar spoke (star shards) ---
+	{"id": "shard_attune",    "name": "Shard Attunement",  "desc": "+5% Star Shards on Relocate.",  "effect": "shard_mult",  "per_level": 0.05, "max": 10, "base_cost": 2,  "branch": "Stellar", "ring": 1, "ang": 30,  "req": {"ore_affinity": 3}},
+	{"id": "starforged",      "name": "Starforged",        "desc": "+1% per-shard production.",      "effect": "shard_bonus", "per_level": 0.01, "max": 5,  "base_cost": 3,  "branch": "Stellar", "ring": 2, "ang": 22,  "req": {"shard_attune": 2}},
+	{"id": "nova_resonance",  "name": "Nova Resonance",    "desc": "+10% Star Shards on Relocate.", "effect": "shard_mult",  "per_level": 0.10, "max": 5,  "base_cost": 5,  "branch": "Stellar", "ring": 3, "ang": 32,  "req": {"starforged": 2}},
+	{"id": "pulsar_core",     "name": "Pulsar Core",       "desc": "+2% per-shard production.",      "effect": "shard_bonus", "per_level": 0.02, "max": 5,  "base_cost": 8,  "branch": "Stellar", "ring": 4, "ang": 24,  "req": {"nova_resonance": 1}},
+	# --- Logistics spoke (cheaper generators) ---
+	{"id": "bulk_discount",   "name": "Bulk Logistics",    "desc": "Generators 3% cheaper.",        "effect": "cost_down",   "per_level": 0.03, "max": 10, "base_cost": 2,  "branch": "Logistics", "ring": 1, "ang": 330, "req": {}},
+	{"id": "supply_lines",    "name": "Supply Lines",      "desc": "Generators 2% cheaper.",        "effect": "cost_down",   "per_level": 0.02, "max": 10, "base_cost": 3,  "branch": "Logistics", "ring": 2, "ang": 338, "req": {"bulk_discount": 3}},
+	{"id": "auto_logistics",  "name": "Autologistics",     "desc": "Generators 2% cheaper.",        "effect": "cost_down",   "per_level": 0.02, "max": 5,  "base_cost": 5,  "branch": "Logistics", "ring": 3, "ang": 328, "req": {"supply_lines": 2}},
+	{"id": "nano_forge",      "name": "Nano Forge",        "desc": "+20% all production.",           "effect": "prod_mult",   "per_level": 0.20, "max": 5,  "base_cost": 8,  "branch": "Logistics", "ring": 4, "ang": 336, "req": {"auto_logistics": 1}},
+	# --- Temporal spoke (offline / idle) ---
+	{"id": "idle_mastery",    "name": "Idle Mastery",      "desc": "+25% offline earnings.",        "effect": "offline",     "per_level": 0.25, "max": 5,  "base_cost": 3,  "branch": "Temporal", "ring": 1, "ang": 90,  "req": {}},
+	{"id": "stasis_field",    "name": "Stasis Field",      "desc": "+50% offline earnings.",        "effect": "offline",     "per_level": 0.50, "max": 5,  "base_cost": 4,  "branch": "Temporal", "ring": 2, "ang": 98,  "req": {"idle_mastery": 2}},
+	{"id": "chronal_engine",  "name": "Chronal Engine",    "desc": "+100% offline earnings.",       "effect": "offline",     "per_level": 1.00, "max": 5,  "base_cost": 6,  "branch": "Temporal", "ring": 3, "ang": 88,  "req": {"stasis_field": 2}},
+	{"id": "time_dilation",   "name": "Time Dilation",     "desc": "+25% all production.",           "effect": "prod_mult",   "per_level": 0.25, "max": 5,  "base_cost": 8,  "branch": "Temporal", "ring": 4, "ang": 96,  "req": {"chronal_engine": 1}},
+	# --- Void spoke (crystals) ---
+	{"id": "crystal_res",     "name": "Crystal Resonance", "desc": "+10% Crystals on Reincarnate.", "effect": "crystal_mult","per_level": 0.10, "max": 5,  "base_cost": 5,  "branch": "Void", "ring": 1, "ang": 270, "req": {}},
+	{"id": "void_harvest",    "name": "Void Harvest",      "desc": "+15% Crystals on Reincarnate.", "effect": "crystal_mult","per_level": 0.15, "max": 5,  "base_cost": 6,  "branch": "Void", "ring": 2, "ang": 262, "req": {"crystal_res": 2}},
+	{"id": "singularity_core","name": "Singularity Core",  "desc": "+50% all production.",           "effect": "prod_mult",   "per_level": 0.50, "max": 5,  "base_cost": 8,  "branch": "Void", "ring": 3, "ang": 272, "req": {"void_harvest": 2}},
+	{"id": "event_horizon",   "name": "Event Horizon",     "desc": "+25% Crystals on Reincarnate.", "effect": "crystal_mult","per_level": 0.25, "max": 5,  "base_cost": 10, "branch": "Void", "ring": 4, "ang": 264, "req": {"singularity_core": 1}},
 ]
 
 # -----------------------------------------------------------------------------
@@ -366,6 +391,40 @@ func buy_skill(skill_id: String) -> bool:
 	state_changed.emit()
 	save_game()
 	return true
+
+# --- Arcade / minigames ------------------------------------------------------
+signal reward_granted(ore_amount: float, crystal_amount: int)
+
+func arcade_unlocked() -> bool:
+	## Minigames become available after the first Reincarnation.
+	return reincarnations >= 1
+
+func arcade_power() -> float:
+	## Scales minigame rewards with overall progress. Grows with reincarnations,
+	## star shards and lifetime crystals so rewards "get better the better you become".
+	return 1.0 + float(reincarnations) * 0.75 + float(star_shards) * 0.05 + float(total_crystals_earned) * 0.1
+
+## Ore reward for a minigame win: `base_ore_units` scaled by progress and
+## current production so it stays relevant late-game.
+func arcade_ore_reward(base_ore_units: float) -> float:
+	var floor_reward := base_ore_units * 50.0 * arcade_power()
+	var income_reward := ore_per_second() * base_ore_units * 20.0
+	return max(floor_reward, income_reward)
+
+func grant_ore(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	_add_ore(amount)
+	reward_granted.emit(amount, 0)
+	state_changed.emit()
+
+func grant_crystals(amount: int) -> void:
+	if amount <= 0:
+		return
+	crystals += amount
+	total_crystals_earned += amount
+	reward_granted.emit(0.0, amount)
+	state_changed.emit()
 
 # --- Save / Load -------------------------------------------------------------
 func to_dict() -> Dictionary:

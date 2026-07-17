@@ -113,6 +113,20 @@ func _init() -> void:
 	check(g.reincarnations == 1, "reincarnation counted")
 	check(g.skill_level("ore_affinity") == lvl_keep, "skills kept through reincarnation")
 
+	# Arcade / minigame rewards
+	check(g.arcade_unlocked(), "arcade unlocked after first reincarnation")
+	var power_before: float = g.arcade_power()
+	g.reincarnations = 3
+	check(g.arcade_power() > power_before, "arcade rewards scale with reincarnations")
+	check(g.arcade_ore_reward(1.0) > 0.0, "arcade ore reward is positive")
+	var ore_before: float = g.ore
+	g.grant_ore(500.0)
+	check(g.ore == ore_before + 500.0, "grant_ore adds ore")
+	var crys_before: int = g.crystals
+	g.grant_crystals(3)
+	check(g.crystals == crys_before + 3, "grant_crystals adds crystals")
+	g.reincarnations = 1
+
 	# Save / load round trip
 	g.star_shards = 5
 	g.ore = 12345.0
